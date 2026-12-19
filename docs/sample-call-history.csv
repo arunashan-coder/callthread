@@ -1,0 +1,7 @@
+Number,Name,Date,Type,Duration
++91 00000 00101,Sample Person A (fictional),2026-12-01 10:15:00,Outgoing,312
++91 00000 00101,Sample Person A (fictional),2026-12-01 10:16:00,Outgoing,45
+000000 00102,Sample Person B (fictional),02/12/2026 18:40,Incoming,1:05:12
++910000000103,,2026-12-03 09:05:00,Missed,0
++910000000103,,2026-12-03 09:07:00,Missed,0
++910000000103,,2026-12-03 13:30:00,Outgoing,600

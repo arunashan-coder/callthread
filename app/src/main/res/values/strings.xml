@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">CallThread</string>
+    <string name="share_label">Add to CallThread recordings</string>
+    <string name="share_history_label">Import into CallThread</string>
+    <string name="channel_followups">Follow-up reminders</string>
+    <string name="channel_digest">Weekly digest</string>
+</resources>
