@@ -16,8 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.callthread.app.ui.components.OutcomeBadge
-import com.callthread.app.ui.components.Pill
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Star
+import com.callthread.app.ui.components.Avatar
+import com.callthread.app.ui.components.OutcomeIcon
+import com.callthread.app.ui.components.OverflowMenu
 import com.callthread.app.ui.theme.LocalTones
 import com.callthread.core.*
 import java.time.Instant
@@ -33,6 +38,11 @@ object Dates {
     fun day(t: Long, z: ZoneId): String = Instant.ofEpochMilli(t).atZone(z).format(day)
     fun short(t: Long, z: ZoneId): String = Instant.ofEpochMilli(t).atZone(z).format(short)
     fun full(t: Long, z: ZoneId): String = Instant.ofEpochMilli(t).atZone(z).format(full)
+    /** "Today", "Yesterday" or "Thu, 18 Dec 2026". */
+    fun dayLabel(t: Long, z: ZoneId): String {
+        val d = Instant.ofEpochMilli(t).atZone(z).toLocalDate(); val today = java.time.LocalDate.now(z)
+        return when (d) { today -> "Today"; today.minusDays(1) -> "Yesterday"; else -> day(t, z) }
+    }
     fun relative(t: Long, now: Long = System.currentTimeMillis()): String {
         val d = (now - t) / 86_400_000L
         return when { d <= 0 -> "today"; d == 1L -> "yesterday"; d < 30 -> "$d days ago"; d < 365 -> "${d / 30} months ago"; else -> "${d / 365} years ago" }
@@ -65,30 +75,30 @@ fun shareText(context: Context, title: String, text: String) {
 }
 
 @Composable
-fun CallRow(f: CallFact, zone: ZoneId, showDate: Boolean = false, selected: Boolean = false, onClick: () -> Unit) {
+fun CallRow(f: CallFact, zone: ZoneId, showDate: Boolean = false, selected: Boolean = false, menu: List<Pair<String, () -> Unit>> = emptyList(), onClick: () -> Unit) {
     val tones = LocalTones.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).then(if (selected) Modifier.padding(0.dp) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(if (selected) tones.brandSoft.copy(alpha = 0.6f) else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick).padding(start = 16.dp, end = if (menu.isEmpty()) 16.dp else 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutcomeBadge(f.outcome)
-        Spacer(Modifier.width(12.dp))
+        Avatar(f.displayName, 46.dp, if (f.outcome == Outcome.MISSED || f.outcome == Outcome.REJECTED) tones.missed else null)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(f.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold, color = if (f.outcome == Outcome.MISSED) tones.missed else MaterialTheme.colorScheme.onSurface)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(listOfNotNull(f.outcome.label, f.organisation ?: Taxonomy.label(f.category).takeIf { f.isKnown }).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = tones.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (f.hasRecording) { Spacer(Modifier.width(6.dp)); Pill("● rec", tones.voicemail) }
-                if (f.isVip) { Spacer(Modifier.width(6.dp)); Pill("VIP", tones.warn) }
+                Text(f.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold)
+                if (f.isVip) { Spacer(Modifier.width(6.dp)); Icon(Icons.Outlined.Star, "VIP", tint = tones.warn, modifier = Modifier.size(16.dp)) }
+                if (f.hasRecording) { Spacer(Modifier.width(4.dp)); Icon(Icons.Outlined.Mic, "Recorded", tint = tones.brand, modifier = Modifier.size(16.dp)) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutcomeIcon(f.outcome); Spacer(Modifier.width(6.dp))
+                val dur = when (f.connection) { Connection.CONNECTED -> Fmt.duration(f.durationSec); Connection.AMBIGUOUS -> "0s, unclear"; Connection.NOT_CONNECTED -> null }
+                Text(listOfNotNull(f.outcome.label, dur).joinToString(" • "), style = MaterialTheme.typography.bodyMedium, color = tones.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(if (showDate) Dates.short(f.startedAt, zone) + " " + Dates.time(f.startedAt, zone) else Dates.time(f.startedAt, zone), style = MaterialTheme.typography.labelMedium, color = tones.muted)
-            Text(when (f.connection) { Connection.CONNECTED -> Fmt.duration(f.durationSec); Connection.AMBIGUOUS -> "0s ?"; Connection.NOT_CONNECTED -> "–" },
-                style = MaterialTheme.typography.labelLarge)
-        }
+        Text(if (showDate) Dates.short(f.startedAt, zone) + ", " + Dates.time(f.startedAt, zone) else Dates.time(f.startedAt, zone), style = MaterialTheme.typography.labelLarge, color = tones.muted)
+        if (menu.isNotEmpty()) OverflowMenu(menu)
     }
 }
 

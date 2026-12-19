@@ -22,6 +22,9 @@ import com.callthread.app.sync.granted
 import com.callthread.app.ui.*
 import com.callthread.app.ui.components.*
 import com.callthread.app.ui.theme.LocalTones
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import com.callthread.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,61 +76,71 @@ fun CallsScreen(vm: AppViewModel, wide: Boolean) {
     var saveName by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showCategory by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
 
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(if (wide) 0.46f else 1f).fillMaxHeight()) {
-            ScreenHeader("Calls", subtitle = "${rows.size} events · ${Fmt.duration(rows.sumOf { it.talkSec })} talk time · ${filter.describe()}", actions = {
-                Box { TextButton(onClick = { showSort = true }) { Text("Sort") }
-                    DropdownMenu(showSort, { showSort = false }) {
-                        CallSort.values().forEach { s -> DropdownMenuItem(text = { Text(s.label) }, onClick = { vm.callSort = s; showSort = false }) }
-                        HorizontalDivider()
-                        CallGrouping.values().forEach { g -> DropdownMenuItem(text = { Text(g.label) }, onClick = { vm.callGrouping = g; showSort = false }) }
-                    }
+            ScreenHeader("Calls", actions = {
+                PeriodDropdown(if (vm.callsUseGlobalPeriod) vm.prefs.period else PeriodPreset.ALL,
+                    if (vm.callsUseGlobalPeriod) vm.period().label else (vm.callsFilter.period?.label ?: "All history")) { p ->
+                    if (p == PeriodPreset.ALL) { vm.callsUseGlobalPeriod = false; vm.callsFilter = vm.callsFilter.copy(period = null) }
+                    else { vm.prefs.period = p; vm.callsUseGlobalPeriod = true }
                 }
-                Box { TextButton(onClick = { showSaved = true }) { Text("Saved") }
-                    DropdownMenu(showSaved, { showSaved = false }) {
-                        DropdownMenuItem(text = { Text("Save current filter…") }, onClick = { saveName = true; showSaved = false })
-                        DropdownMenuItem(text = { Text("Export these calls (CSV)…") }, onClick = { showExport = true; showSaved = false })
-                        if (saved.isNotEmpty()) HorizontalDivider()
-                        saved.forEach { sf -> DropdownMenuItem(text = { Text(sf.name) }, onClick = { vm.callsFilter = FilterJson.decode(sf.json); showSaved = false },
-                            trailingIcon = { TextButton(onClick = { vm.launch { vm.repo.deleteSavedFilter(sf.id) } }) { Text("✕") } }) }
-                    }
-                }
+                OverflowMenu(buildList {
+                    CallSort.values().forEach { s -> add("Sort: ${s.label.lowercase()}" to { vm.callSort = s }) }
+                    CallGrouping.values().forEach { g -> add("Group ${g.label.lowercase()}" to { vm.callGrouping = g }) }
+                    add("Save current filter…" to { saveName = true })
+                    add("Export these calls (CSV)…" to { showExport = true })
+                    saved.forEach { sf -> add("Saved: ${sf.name}" to { vm.callsFilter = FilterJson.decode(sf.json) }) }
+                    if (saved.isNotEmpty()) add("Delete saved filters…" to { showSaved = true })
+                })
             })
+            Text("${rows.size} events · ${Fmt.duration(rows.sumOf { it.talkSec })} talk time", style = MaterialTheme.typography.bodyMedium, color = tones.brand, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
             OutlinedTextField(vm.callsFilter.text ?: "", { vm.callsFilter = vm.callsFilter.copy(text = it.ifBlank { null }) },
-                placeholder = { Text("Search name, number, company, category") }, singleLine = true,
+                placeholder = { Text("Search calls, contacts or notes") }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                trailingIcon = { if (!vm.callsFilter.text.isNullOrEmpty()) IconButton(onClick = { vm.callsFilter = vm.callsFilter.copy(text = null) }) { Icon(Icons.Outlined.Close, "Clear search") } },
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = tones.card, focusedContainerColor = tones.card, unfocusedBorderColor = tones.stroke),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             val f = vm.callsFilter
+            val quick = when (f.outcomes) { setOf(Outcome.INCOMING) -> 1; setOf(Outcome.OUTGOING) -> 2; setOf(Outcome.MISSED) -> 3; emptySet<Outcome>() -> 0; else -> -1 }
+            Segmented(listOf(0 to "All", 1 to "Incoming", 2 to "Outgoing", 3 to "Missed"), quick) { q ->
+                vm.callsFilter = f.copy(outcomes = when (q) { 1 -> setOf(Outcome.INCOMING); 2 -> setOf(Outcome.OUTGOING); 3 -> setOf(Outcome.MISSED); else -> emptySet() })
+            }
+            Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                item { FilterChip(vm.callsUseGlobalPeriod, { vm.callsUseGlobalPeriod = !vm.callsUseGlobalPeriod; if (!vm.callsUseGlobalPeriod) vm.callsFilter = vm.callsFilter.copy(period = null) },
-                    label = { Text(if (vm.callsUseGlobalPeriod) vm.period().label else (f.period?.label ?: "All history")) }) }
-                items(listOf(Outcome.MISSED, Outcome.INCOMING, Outcome.OUTGOING, Outcome.REJECTED, Outcome.BLOCKED)) { o ->
-                    FilterChip(o in f.outcomes, { vm.callsFilter = f.copy(outcomes = if (o in f.outcomes) f.outcomes - o else f.outcomes + o) }, label = { Text(o.label) })
-                }
+                item { FilterChip(Outcome.REJECTED in f.outcomes || Outcome.BLOCKED in f.outcomes, { vm.callsFilter = f.copy(outcomes = if (Outcome.REJECTED in f.outcomes) f.outcomes - setOf(Outcome.REJECTED, Outcome.BLOCKED) else f.outcomes + setOf(Outcome.REJECTED, Outcome.BLOCKED)) }, label = { Text("Rejected / blocked") }) }
                 item { FilterChip(f.connectedOnly, { vm.callsFilter = f.copy(connectedOnly = !f.connectedOnly) }, label = { Text("Connected") }) }
-                item { FilterChip(f.categories.isNotEmpty(), { showCategory = true }, label = { Text(if (f.categories.isEmpty()) "Category" else f.categories.joinToString { Taxonomy.label(it) }) }) }
+                item { FilterChip(f.categories.isNotEmpty(), { showCategory = true }, label = { Text(if (f.categories.isEmpty()) "Category" else f.categories.joinToString { Taxonomy.label(it) }) }, trailingIcon = { Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.size(16.dp)) }) }
                 item { FilterChip(f.hasRecording == true, { vm.callsFilter = f.copy(hasRecording = if (f.hasRecording == true) null else true) }, label = { Text("Recorded") }) }
                 item { FilterChip(f.afterHoursOnly, { vm.callsFilter = f.copy(afterHoursOnly = !f.afterHoursOnly, workHoursOnly = false) }, label = { Text("After hours") }) }
                 item { FilterChip(f.vipOnly, { vm.callsFilter = f.copy(vipOnly = !f.vipOnly) }, label = { Text("VIP") }) }
                 item { FilterChip(bookmarksOnly, { bookmarksOnly = !bookmarksOnly }, label = { Text("Bookmarked") }) }
                 item { FilterChip((f.minDurationSec ?: 0) >= 1200, { vm.callsFilter = f.copy(minDurationSec = if ((f.minDurationSec ?: 0) >= 1200) null else 1200) }, label = { Text("20 min +") }) }
-                if (f != FactFilter() || !vm.callsUseGlobalPeriod || bookmarksOnly) item { AssistChip({ vm.callsFilter = FactFilter(); vm.callsUseGlobalPeriod = true; bookmarksOnly = false }, label = { Text("Clear") }) }
+                if (f != FactFilter() || !vm.callsUseGlobalPeriod || bookmarksOnly) item { AssistChip({ vm.callsFilter = FactFilter(); vm.callsUseGlobalPeriod = true; bookmarksOnly = false }, label = { Text("Clear all") }) }
             }
             Spacer(Modifier.height(4.dp))
             if (rows.isEmpty()) EmptyState("No calls match", if (facts.isEmpty()) "Your ledger is empty. Sync or import history from More › Data sources." else "Try a wider period or remove a filter.")
             val listState = rememberLazyListState()
             LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 if (vm.callGrouping == CallGrouping.DATE) {
-                    val byDay = rows.groupBy { Dates.day(it.startedAt, zone) }
+                    val byDay = rows.groupBy { Dates.dayLabel(it.startedAt, zone) }
                     byDay.forEach { (day, list) ->
                         stickyHeader(key = "h$day") {
-                            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 6.dp)) {
-                                Text(day, style = MaterialTheme.typography.labelLarge, color = tones.muted, modifier = Modifier.weight(1f))
+                            Row(Modifier.fillMaxWidth().background(tones.cardHigh).padding(horizontal = 20.dp, vertical = 8.dp)) {
+                                Text(day, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 Text("${list.size} · ${Fmt.duration(list.sumOf { it.talkSec })}", style = MaterialTheme.typography.labelMedium, color = tones.muted)
                             }
                         }
-                        items(list, key = { it.id }) { c -> CallRow(c, zone, selected = wide && vm.selectedCallId == c.id) { vm.openCall(c.id, wide) } }
+                        items(list, key = { it.id }) { c ->
+                            CallRow(c, zone, selected = wide && vm.selectedCallId == c.id, menu = listOf(
+                                "Call back" to { dial(ctx, c.identityKey) },
+                                "Open details" to { vm.open(Screen.CallDetail(c.id)) },
+                                (if (c.id in bookmarked) "Remove bookmark" else "Bookmark") to { vm.launch { vm.repo.setBookmark(c.id, c.id !in bookmarked) } },
+                            )) { vm.openCall(c.id, wide) }
+                            HorizontalDivider(Modifier.padding(start = 76.dp), color = tones.stroke)
+                        }
                     }
                 } else {
                     val byContact = Analytics.contacts(rows).sortedByDescending { it.lastAt }
@@ -153,6 +166,9 @@ fun CallsScreen(vm: AppViewModel, wide: Boolean) {
             }
         }
     }
+    if (showSaved) AlertDialog(onDismissRequest = { showSaved = false }, title = { Text("Saved filters") }, text = {
+        Column { saved.forEach { sf -> Row(verticalAlignment = Alignment.CenterVertically) { Text(sf.name, Modifier.weight(1f)); TextButton(onClick = { vm.launch { vm.repo.deleteSavedFilter(sf.id) } }) { Text("Delete") } } } }
+    }, confirmButton = { TextButton(onClick = { showSaved = false }) { Text("Done") } })
     if (saveName) TextInputDialog("Save filter", label = "Name", onDismiss = { saveName = false }) { n -> vm.launch { vm.repo.saveFilter(n, FilterJson.encode(vm.callsFilter)) } }
     if (showExport) ExportDialog(vm, rows) { showExport = false }
     if (showCategory) CategoryFilterDialog(vm.callsFilter.categories, onDismiss = { showCategory = false }) { vm.callsFilter = vm.callsFilter.copy(categories = it) }
@@ -222,24 +238,36 @@ fun CallDetailScreen(vm: AppViewModel, id: Long, onBack: (() -> Unit)?) {
     val callLinks = links.filter { it.callId == id && it.status != "REJECTED" }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader(f.displayName, subtitle = vm.repo.normalizer().format(f.identityKey), onBack = onBack)
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
+            Spacer(Modifier.weight(1f))
+            OverflowMenu(listOfNotNull(
+                (if (bookmarked) "Remove bookmark" else "Bookmark") to { vm.launch { vm.repo.setBookmark(id, !bookmarked) } },
+                "Link a recording" to { linkDialog = true },
+                "Share…" to { shareDialog = true },
+                if (person?.contactId != null) "Open contact" to { openContact(ctx, person.contactId, person.contactLookupKey) }
+                else if (!f.identityKey.startsWith("private")) "Save to contacts" to { addToContacts(ctx, f.identityKey) } else null,
+            ))
+        }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutcomeBadge(f.outcome, 48.dp); Spacer(Modifier.width(12.dp))
-                Column {
-                    Text(f.outcome.label + if (f.video) " · video" else "", style = MaterialTheme.typography.titleMedium, color = tones.outcome(f.outcome))
-                    Text(Dates.full(f.startedAt, zone), style = MaterialTheme.typography.bodyMedium)
+                Avatar(f.displayName, 72.dp, if (f.outcome == Outcome.MISSED) tones.missed else null); Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(f.displayName, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(vm.repo.normalizer().format(f.identityKey), style = MaterialTheme.typography.bodyMedium, color = tones.muted)
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Pill(f.outcome.label + if (f.video) " · video" else "", tones.outcome(f.outcome), icon = outcomeIcon(f.outcome))
+                        if (bookmarked) { Spacer(Modifier.width(6.dp)); Pill("Bookmarked", tones.warn, icon = Icons.Outlined.Bookmark) }
+                    }
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!f.identityKey.startsWith("private") && !f.identityKey.startsWith("unknown")) FilledTonalButton(onClick = { dial(ctx, f.identityKey) }) { Text("Call back") }
-                if (person?.contactId != null) OutlinedButton(onClick = { openContact(ctx, person.contactId, person.contactLookupKey) }) { Text("Open contact") }
-                else if (!f.identityKey.startsWith("private")) OutlinedButton(onClick = { addToContacts(ctx, f.identityKey) }) { Text("Save to contacts") }
-                OutlinedButton(onClick = { vm.launch { vm.repo.setBookmark(id, !bookmarked) } }) { Text(if (bookmarked) "Bookmarked ★" else "Bookmark") }
-                OutlinedButton(onClick = { noteDialog = true }) { Text("Add note") }
-                OutlinedButton(onClick = { followDialog = true }) { Text("Follow-up / reminder") }
-                OutlinedButton(onClick = { linkDialog = true }) { Text("Link recording") }
-                OutlinedButton(onClick = { shareDialog = true }) { Text("Share…") }
+            Text(Dates.full(f.startedAt, zone) + (if (f.isConnected) " · " + Fmt.duration(f.durationSec) else ""), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!f.identityKey.startsWith("private") && !f.identityKey.startsWith("unknown"))
+                    SoftAction(Icons.Outlined.Call, "Call back", Modifier.weight(1.2f), primary = true) { dial(ctx, f.identityKey) }
+                SoftAction(Icons.Outlined.Description, "Note", Modifier.weight(1f)) { noteDialog = true }
+                SoftAction(Icons.Outlined.EventAvailable, "Follow-up", Modifier.weight(1.1f)) { followDialog = true }
             }
             SectionCard("Details") {
                 KeyValue("Duration", when (f.connection) {
