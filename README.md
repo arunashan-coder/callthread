@@ -18,7 +18,7 @@ A private, local-first Android companion to your phone app. It reads the call lo
 | Part | State |
 |---|---|
 | `:core` engine | Built and tested: 48 JUnit tests pass (run locally on JVM, 19 Dec 2026). |
-| `:app` Android app | Complete source for Phase 1 plus recording import/playback. **Not yet compiled**: the build machine used could not reach Google's Maven repository. The GitHub Actions workflow builds the APK; first CI run may surface compile fixes. |
+| `:app` Android app | Phase 1 plus recording import/playback. Compiles on GitHub Actions; debug APK built (run 2). |
 | Physical device | **Not tested yet.** See `docs/DEVICE_TEST_PLAN.md`. |
 
 ## Build
