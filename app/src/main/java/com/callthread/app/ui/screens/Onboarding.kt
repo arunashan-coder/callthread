@@ -33,12 +33,13 @@ fun OnboardingScreen(vm: AppViewModel) {
     var denied by remember { mutableStateOf<String?>(null) }
     var range by remember { mutableStateOf(0) }
     var org by remember { mutableStateOf(vm.prefs.myOrganisations) }
+    var name by remember { mutableStateOf(vm.prefs.userName) }
     val callLogLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> callLog = ok; if (!ok) denied = "call history" }
     val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> contacts = ok; if (!ok) denied = "contacts" }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.pendingHistoryFile = uri }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.systemBars).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("CallThread", style = MaterialTheme.typography.displaySmall, color = tones.teal)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { com.callthread.app.ui.components.BrandMark(44.dp); Spacer(Modifier.width(12.dp)); Text("CallThread", style = MaterialTheme.typography.displaySmall, color = tones.brand) }
         Text("Every call has a story. Know whom you spoke to, when, for how long, why, and what needs your attention next.", style = MaterialTheme.typography.bodyLarge)
         InfoBanner("Private by design: this app has no internet permission. Your call history, contacts details and recordings stay on this phone, encrypted.")
 
@@ -61,7 +62,8 @@ fun OnboardingScreen(vm: AppViewModel) {
             "Android did not grant $denied access. If no dialog appeared, this phone may treat CallThread as a sideloaded app: open App info, tap ⋮ › \"Allow restricted settings\", then allow the permission. You can also continue without it and import an exported history file.",
             color = tones.warn, action = "App info",
             onAction = { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) })
-        SectionCard("3. Your organisation (optional)") {
+        SectionCard("3. You and your organisation (optional)") {
+            OutlinedTextField(name, { name = it }, label = { Text("Your first name, for the greeting") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Text("Contacts whose company matches this are suggested as Internal. Separate several names with commas.", style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(org, { org = it }, label = { Text("e.g. Softlink") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
@@ -75,7 +77,7 @@ fun OnboardingScreen(vm: AppViewModel) {
             Text("Demo data is clearly labelled and kept completely separate from your real ledger.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
         }
         Button(onClick = {
-            vm.prefs.callLogEnabled = callLog; vm.prefs.contactsEnabled = contacts; vm.prefs.myOrganisations = org
+            vm.prefs.callLogEnabled = callLog; vm.prefs.contactsEnabled = contacts; vm.prefs.myOrganisations = org; vm.prefs.userName = name.trim()
             vm.prefs.importFrom = when (range) { 1 -> System.currentTimeMillis() - 365L * 86_400_000L; 2 -> System.currentTimeMillis() - 92L * 86_400_000L; else -> 0L }
             vm.prefs.onboarded = true
             if (callLog || contacts) vm.syncNow("first import")

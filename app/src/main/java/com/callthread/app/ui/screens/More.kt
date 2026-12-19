@@ -10,6 +10,13 @@ import android.telecom.TelecomManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -52,7 +59,7 @@ fun MoreScreen(vm: AppViewModel) {
         Triple("Follow-ups", "$open callbacks awaiting · tasks and reminders", Screen.FollowUps),
         Triple("Recordings", "${recs.size} imported · import, match and play", Screen.Recordings),
         Triple("Organisations", "Companies and institutions from your contacts", Screen.Organisations),
-        Triple("Reports", "Weekly to financial-year reviews and CSV export", Screen.Reports),
+        Triple("Analytics", "Weekly to financial-year insights and CSV export", Screen.Reports),
         Triple("Smart Review", "Classify, match and resolve uncertainties" + if (review.isNotEmpty()) " · ${review.size} open" else "", Screen.Review),
         Triple("Data sources and import", "Call log, contacts, files, demo data, coverage", Screen.DataSources),
         Triple("Settings", "Work hours, rules, notifications, lock", Screen.Settings),
@@ -61,12 +68,22 @@ fun MoreScreen(vm: AppViewModel) {
         Triple("Privacy", "What CallThread does and never does", Screen.Privacy),
     )
     LazyColumn {
-        item { ScreenHeader("More") }
+        item { BrandBar(); ScreenHeader("More") }
         items(entries) { (t, s, screen) ->
-            Column(Modifier.fillMaxWidth().clickable { vm.open(screen) }.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Text(t, style = MaterialTheme.typography.titleMedium); Text(s, style = MaterialTheme.typography.bodySmall, color = LocalTones.current.muted)
+            val tones = LocalTones.current
+            val icon = when (screen) {
+                Screen.FollowUps -> Icons.Outlined.EventNote; Screen.Recordings -> Icons.Outlined.Mic; Screen.Organisations -> Icons.Outlined.Business
+                Screen.Reports -> Icons.Outlined.Insights; Screen.Review -> Icons.Outlined.FactCheck; Screen.DataSources -> Icons.Outlined.Storage
+                Screen.Settings -> Icons.Outlined.Settings; Screen.Backup -> Icons.Outlined.Backup; Screen.Diagnostics -> Icons.Outlined.Troubleshoot
+                else -> Icons.Outlined.PrivacyTip
             }
-            HorizontalDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(tones.card).border(1.dp, tones.stroke, RoundedCornerShape(18.dp))
+                .clickable { vm.open(screen) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(tones.brandSoft), contentAlignment = Alignment.Center) { Icon(icon, null, tint = tones.onBrandSoft) }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.titleMedium); Text(s, style = MaterialTheme.typography.bodySmall, color = tones.muted) }
+                Icon(Icons.Outlined.ChevronRight, null, tint = tones.muted)
+            }
         }
         item { Text("CallThread ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = LocalTones.current.muted, modifier = Modifier.padding(16.dp)) }
     }
@@ -200,6 +217,9 @@ fun SettingsScreen(vm: AppViewModel) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             ScreenHeader("Settings", onBack = { vm.back() })
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionCard("You") {
+                    SettingText("Your first name (for the greeting)", prefs.userName) { prefs.userName = it }
+                }
                 SectionCard("Reporting") {
                     Stepper("Work starts", hm(prefs.workStartMin), { prefs.workStartMin = (prefs.workStartMin - 30).coerceAtLeast(0) }, { prefs.workStartMin = (prefs.workStartMin + 30).coerceAtMost(prefs.workEndMin - 30) })
                     Stepper("Work ends", hm(prefs.workEndMin), { prefs.workEndMin = (prefs.workEndMin - 30).coerceAtLeast(prefs.workStartMin + 30) }, { prefs.workEndMin = (prefs.workEndMin + 30).coerceAtMost(24 * 60 - 1) })
@@ -460,10 +480,38 @@ fun ReportsScreen(vm: AppViewModel) {
     var export by remember { mutableStateOf(false) }
     val presets = listOf(PeriodPreset.LAST_WEEK, PeriodPreset.THIS_WEEK, PeriodPreset.LAST_MONTH, PeriodPreset.THIS_MONTH, PeriodPreset.LAST_QUARTER, PeriodPreset.THIS_QUARTER, PeriodPreset.THIS_FY, PeriodPreset.LAST_FY, PeriodPreset.THIS_YEAR)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenHeader("Reports", subtitle = period.label, onBack = { vm.back() }, actions = { TextButton(onClick = { export = true }) { Text("Export") } })
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 16.dp)) { items(presets) { p -> FilterChip(preset == p, { preset = p }, label = { Text(p.label) }) } }
+        ScreenHeader("Analytics", subtitle = "Your call insights at a glance", onBack = { vm.back() }, actions = {
+            PeriodDropdown(preset, period.label, presets) { preset = it }
+            OverflowMenu(listOf("Export calls (CSV)…" to { export = true }))
+        })
         val x = d
         if (x == null) Text("Calculating…", Modifier.padding(16.dp)) else Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(tones.brand).clickable { vm.drill(FactFilter(period = period)) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Call, null, tint = Color.White) }
+                    Spacer(Modifier.width(12.dp))
+                    Column { Text("${x.events}", style = MaterialTheme.typography.headlineMedium, color = Color.White); Text("Calls", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f)) }
+                }
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(tones.brandSoft).clickable { vm.drill(FactFilter(period = period, connectedOnly = true)) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Schedule, null, tint = tones.onBrandSoft) }
+                    Spacer(Modifier.width(12.dp))
+                    Column { Text(Fmt.duration(x.talkSec), style = MaterialTheme.typography.headlineSmall, color = tones.onBrandSoft, maxLines = 1); Text("Talk time", style = MaterialTheme.typography.bodyMedium, color = tones.onBrandSoft) }
+                }
+            }
+            SectionCard("Calls over time") {
+                val days = (period.lengthMs / 86_400_000L).coerceAtLeast(1)
+                val bucketDays = when { days <= 14 -> 1L; days <= 120 -> 7L; else -> 30L }
+                val buckets = generateSequence(period.start) { it + bucketDays * 86_400_000L }.takeWhile { it < period.end }.toList().takeLast(16)
+                val fmt = java.time.format.DateTimeFormatter.ofPattern(if (bucketDays == 30L) "MMM" else "d MMM")
+                StackedBars(buckets.map { b -> rows.filter { it.startedAt >= b && it.startedAt < b + bucketDays * 86_400_000L }.let { l ->
+                    listOf(l.count { it.outcome == Outcome.OUTGOING }.toFloat(), l.count { it.direction == Direction.INCOMING }.toFloat()) } },
+                    buckets.map { Periods.zoned(it, zone).format(fmt) }.let { l -> if (l.size > 6) l.mapIndexed { i, s -> if (i % (l.size / 5 + 1) == 0) s else "" } else l },
+                    listOf(tones.brand, tones.sage), "Calls per ${if (bucketDays == 1L) "day" else if (bucketDays == 7L) "week" else "month"}", legend = listOf("Outgoing", "Incoming"))
+            }
+            SectionCard("Calls by category", action = { Text("Calls (share)", style = MaterialTheme.typography.labelMedium, color = tones.muted) }) {
+                BreakdownList(x.byCategoryTop.sortedByDescending { it.events }, false, 8, iconFor = { categoryIcon(it) }) { b -> vm.drill(FactFilter(period = period, categories = setOf(b.key))) }
+            }
+            SectionCard("Call activity by hour") { Heatmap(x.heatmap) }
             val periodChains = chains.filter { c -> c.attempts.any { it.startedAt in period } }
             val resolved = periodChains.count { it.status == CallbackStatus.RESOLVED_INFERRED || it.status == CallbackStatus.RESOLVED_MANUAL }
             val summary = listOf(
@@ -479,7 +527,7 @@ fun ReportsScreen(vm: AppViewModel) {
                 Triple("Numbers first observed", "${x.firstObservedNumbers}", "first seen in your ledger, not necessarily new relationships"),
             )
             SectionCard("Summary vs previous ${period.label.lowercase()}") { summary.forEach { (k, v, s) -> KeyValue(k, v, s) } }
-            SectionCard("Time by category") { BreakdownList(x.byCategoryLeaf, true, 12) { b -> vm.drill(FactFilter(period = period, categories = setOf(b.key))) } }
+            SectionCard("Time by detailed category") { BreakdownList(x.byCategoryLeaf, true, 12, iconFor = { categoryIcon(it) }) { b -> vm.drill(FactFilter(period = period, categories = setOf(b.key))) } }
             SectionCard("Top people") {
                 Analytics.top(Analytics.contacts(rows), RankBy.DURATION, 10).forEach { s ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) { Text(s.name, Modifier.weight(1f), maxLines = 1); Text("${s.events} · ${Fmt.duration(s.talkSec)}", style = MaterialTheme.typography.labelLarge) }
