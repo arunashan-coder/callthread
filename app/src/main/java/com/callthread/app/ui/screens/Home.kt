@@ -1,12 +1,20 @@
 package com.callthread.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallMade
+import androidx.compose.material.icons.automirrored.outlined.CallReceived
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,6 +27,7 @@ import com.callthread.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
+import java.time.LocalTime
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -38,186 +47,185 @@ fun HomeScreen(vm: AppViewModel, wide: Boolean) {
     val work = remember(pv) { vm.prefs.workHours() }
     var rank by remember { mutableStateOf(RankBy.DURATION) }
     var byTime by remember { mutableStateOf(true) }
+    var byWeekday by remember { mutableStateOf(true) }
     var customPicker by remember { mutableStateOf(false) }
 
     val dash by produceState<Dashboard?>(null, facts, period, work) { value = withContext(Dispatchers.Default) { Analytics.dashboard(facts, period, work, zone) } }
-    val top by produceState(emptyList<ContactStat>(), facts, period, rank) {
-        value = withContext(Dispatchers.Default) { Analytics.top(Analytics.contacts(FactFilter(period = period).apply(facts, work, zone)), rank, 8) }
-    }
+    val inPeriod by produceState(emptyList<CallFact>(), facts, period, work) { value = withContext(Dispatchers.Default) { FactFilter(period = period).apply(facts, work, zone) } }
+    val top = remember(inPeriod, rank) { Analytics.top(Analytics.contacts(inPeriod), rank, 6) }
     val hints by produceState(emptyList<Analytics.Hint>(), facts, period) { value = withContext(Dispatchers.Default) { Analytics.hints(facts, period, zone) } }
     val now = System.currentTimeMillis()
     val openChains = chains.filter { it.isOpen && now - it.last.startedAt <= 30L * 86_400_000L }
     val overdue = followUps.count { (it.status == "PENDING" || it.status == "SNOOZED") && it.dueAt != null && it.dueAt < now }
-    val unclassified = people.count { it.manualCategory == null && (it.categoryConfidence < 0.7) && it.contactId != null }
+    val unclassified = people.count { it.manualCategory == null && it.categoryConfidence < 0.7 && it.contactId != null }
     val inactiveVip = remember(facts, people, pv) {
         val stats = Analytics.contacts(facts).associateBy { it.personId }
         people.filter { p -> p.vip && (stats[p.id]?.lastAt ?: 0L) < now - (p.cadenceDays ?: vm.prefs.inactiveDays) * 86_400_000L }
     }
     val pendingRecordings = links.filter { it.status == "CANDIDATE" }.map { it.recordingId }.toSet().size
     val missedInPeriod = chains.filter { c -> c.attempts.any { it.startedAt in period } }
+    // People plus unsaved callers; a person with two numbers counts once; withheld numbers are not counted.
+    val contactsCount = remember(inPeriod) { inPeriod.filter { !it.identityKey.startsWith("private") && !it.identityKey.startsWith("unknown") }.map { Callbacks.identityOf(it) }.toSet().size }
+    val hour = LocalTime.now(zone).hour
+    val greeting = when { hour < 12 -> "Good morning"; hour < 17 -> "Good afternoon"; else -> "Good evening" } +
+        vm.prefs.userName.trim().takeIf { it.isNotEmpty() }?.let { ", $it" }.orEmpty()
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            ScreenHeader("CallThread", subtitle = coverageLine(state, facts, zone), actions = { TextButton(onClick = { vm.syncNow() }) { Text("Sync") } })
-            if (vm.prefs.demoMode) Box(Modifier.padding(horizontal = 16.dp)) { InfoBanner("Demo mode: you are looking at fictional data only. Your real ledger is hidden, not mixed in.", tones.warn, "Exit demo") { vm.prefs.demoMode = false } }
+            BrandBar {
+                IconButton(onClick = { vm.selectTab(Tab.CALLS) }) { Icon(Icons.Outlined.Search, "Search calls") }
+                OverflowMenu(listOf("Sync now" to { vm.syncNow() }, "Data sources" to { vm.open(Screen.DataSources) }, "Settings" to { vm.open(Screen.Settings) }))
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(greeting, style = MaterialTheme.typography.headlineMedium)
+                    Text(coverageLine(state, facts, zone), style = MaterialTheme.typography.bodySmall, color = tones.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                PeriodDropdown(vm.prefs.period, period.label) { p -> if (p == PeriodPreset.CUSTOM) customPicker = true else vm.prefs.period = p }
+            }
+            if (vm.prefs.demoMode) Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { InfoBanner("Demo mode: fictional data only. Your real ledger is hidden, not mixed in.", tones.warn, "Exit demo") { vm.prefs.demoMode = false } }
         }
-        item { PeriodBar(vm.prefs.period) { p -> if (p == PeriodPreset.CUSTOM) customPicker = true else vm.prefs.period = p } }
         val d = dash
         if (facts.isEmpty()) item {
-            EmptyState("No calls yet", if (vm.prefs.callLogEnabled) "Pull down or tap Sync. If this stays empty, open Diagnostics to see what Android allows CallThread to read."
+            EmptyState("No calls yet", if (vm.prefs.callLogEnabled) "Use Sync in the menu. If this stays empty, open Diagnostics to see what Android allows CallThread to read."
                 else "Turn on call-history access, import an exported history file, or explore the demo data.", "Data sources") { vm.open(Screen.DataSources) }
         }
         else if (d != null) {
             item {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    val cb = missedInPeriod.count { it.status == CallbackStatus.RESOLVED_INFERRED || it.status == CallbackStatus.RESOLVED_MANUAL }
-                    Text("${d.events} call events in ${period.label.lowercase()}, ${Fmt.duration(d.talkSec)} of talk time across ${d.connectedCalls} connected calls. " +
-                        "${d.missed} missed" + (if (missedInPeriod.isNotEmpty()) "; ${missedInPeriod.size} missed-call chain${if (missedInPeriod.size == 1) "" else "s"}, $cb with a callback." else "."),
-                        style = MaterialTheme.typography.bodyLarge)
+                HeroCard(Modifier.padding(horizontal = 16.dp), onClick = { vm.drill(FactFilter(period = period, connectedOnly = true)) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Conversation time", style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.weight(1f))
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Call, null, tint = Color.White)
+                        }
+                    }
+                    Text(Fmt.duration(d.talkSec), style = MaterialTheme.typography.displayLarge, color = Color.White)
+                    d.talkChangePct?.let { Text("%+.0f%% vs the previous equal period".format(it), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f)) }
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.25f))
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        HeroStat("${d.events}", "calls", Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.25f)))
+                        HeroStat("$contactsCount", "contacts", Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.25f)))
+                        HeroStat(Fmt.duration(d.avgConnectedSec).substringBefore(' '), "avg.", Modifier.weight(1f))
+                    }
                 }
             }
             item {
-                SectionCard("Needs attention", Modifier.padding(horizontal = 16.dp)) {
-                    AttentionRow("Missed calls awaiting callback", openChains.size, tones.missed) { vm.open(Screen.FollowUps) }
-                    AttentionRow("Overdue follow-ups", overdue, tones.warn) { vm.open(Screen.FollowUps) }
-                    AttentionRow("VIPs past your check-in threshold", inactiveVip.size, tones.indigo) { vm.peopleCategory = null; vm.selectTab(Tab.PEOPLE) }
-                    AttentionRow("Contacts to classify", unclassified, tones.indigo) { vm.open(Screen.Review) }
-                    AttentionRow("Recordings to match", pendingRecordings, tones.voicemail) { vm.open(Screen.Review) }
-                    AttentionRow("Possible duplicates / shared numbers", review.size, tones.muted) { vm.open(Screen.Review) }
-                }
-            }
-            item {
-                val cols = if (wide) 3 else 2
+                val cols = if (wide) 4 else 2
+                val recorded = inPeriod.count { it.hasRecording }
                 val tiles: List<@Composable (Modifier) -> Unit> = listOf(
-                    { m -> Kpi("Call events", "${d.events}", d.eventsChangePct?.let { "%+.0f%% vs previous".format(it) } ?: "no earlier data", m) { vm.drill(FactFilter(period = period)) } },
-                    { m -> Kpi("Talk time", Fmt.duration(d.talkSec), d.talkChangePct?.let { "%+.0f%% vs previous".format(it) } ?: "connected calls only", m, tones.teal) { vm.drill(FactFilter(period = period, connectedOnly = true)) } },
-                    { m -> Kpi("Connected calls", "${d.connectedCalls}", "avg ${Fmt.duration(d.avgConnectedSec)}", m) { vm.drill(FactFilter(period = period, connectedOnly = true)) } },
-                    { m -> Kpi("Missed", "${d.missed}", "${Fmt.pct(d.missedRate)} of ${d.incomingAttempts} incoming attempts", m, tones.missed) { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.MISSED))) } },
-                    { m -> Kpi("People", "${d.uniquePeople}", "${d.uniqueNumbers} numbers · ${d.unknownEvents} unsaved events", m) { vm.selectTab(Tab.PEOPLE) } },
-                    { m -> Kpi("First seen", "${d.firstObservedNumbers}", "numbers first observed in period", m) { vm.drill(FactFilter(period = period, knownOnly = false)) } },
+                    { m -> StatTile(Icons.AutoMirrored.Outlined.CallReceived, "Incoming", "${d.incomingAttempts}", tones.incoming, m, "${d.answeredIncoming} answered") { vm.drill(FactFilter(period = period, direction = Direction.INCOMING)) } },
+                    { m -> StatTile(Icons.AutoMirrored.Outlined.CallMade, "Outgoing", "${d.outgoingEvents}", tones.outgoing, m, "${d.outgoingConnected} connected") { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.OUTGOING))) } },
+                    { m -> StatTile(Icons.Outlined.PhoneMissed, "Missed", "${d.missed}", tones.missed, m, "${Fmt.pct(d.missedRate)} of incoming") { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.MISSED))) } },
+                    { m -> StatTile(Icons.Outlined.Mic, "Recordings", "$recorded", tones.brand, m, "calls with audio") { if (recorded > 0) vm.drill(FactFilter(period = period, hasRecording = true)) else vm.open(Screen.Recordings) } },
                 )
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    tiles.chunked(cols).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { it(Modifier.weight(1f)) }; repeat(cols - row.size) { Spacer(Modifier.weight(1f)) } } }
+                    tiles.chunked(cols).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { it(Modifier.weight(1f)) } } }
                 }
             }
             item {
-                SectionCard("Direction and outcomes", Modifier.padding(horizontal = 16.dp)) {
-                    OutcomeLine("Incoming attempts", d.incomingAttempts, "all incoming events") { vm.drill(FactFilter(period = period, direction = Direction.INCOMING)) }
-                    OutcomeLine("Answered incoming", d.answeredIncoming, "duration above 0 s") { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.INCOMING), connectedOnly = true)) }
-                    OutcomeLine("Outgoing", d.outgoingEvents, "${d.outgoingConnected} connected, ${d.outgoingZeroDuration} at 0 s (unclear)") { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.OUTGOING))) }
-                    OutcomeLine("Missed", d.missed, null) { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.MISSED))) }
-                    if (d.rejected > 0) OutcomeLine("Rejected", d.rejected, null) { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.REJECTED))) }
-                    if (d.blocked > 0) OutcomeLine("Blocked", d.blocked, null) { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.BLOCKED))) }
-                    if (d.voicemail > 0) OutcomeLine("Voicemail", d.voicemail, null) { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.VOICEMAIL))) }
-                    if (d.otherOutcome > 0) OutcomeLine("Other / answered elsewhere", d.otherOutcome, "type not distinguishable") { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.OTHER, Outcome.ANSWERED_EXTERNALLY))) }
-                    if (d.incomingZeroDuration > 0) Text("${d.incomingZeroDuration} incoming calls show 0 s: Android does not say whether they connected.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
-                }
-            }
-            item {
-                SectionCard("Talk time by day", Modifier.padding(horizontal = 16.dp)) {
-                    val days = d.daily.takeLast(if (wide) 60 else 31)
-                    BarChart(days.map { it.second / 60f }, emptyList(), tones.teal, "Daily talk time over ${days.size} days; busiest ${days.maxByOrNull { it.second }?.let { Dates.short(it.first, zone) + " " + Fmt.duration(it.second) } ?: "none"}") { i ->
-                        val day = days[i].first
-                        vm.drill(FactFilter(period = Period(day, day + 86_400_000L, Dates.day(day, zone))))
-                    }
-                    Text("Tap a bar to see that day's calls. Peak hour: ${d.peakHour?.let { "%02d:00".format(it) } ?: "–"} · Peak day: ${d.peakDay?.getDisplayName(TextStyle.FULL, Locale.ENGLISH) ?: "–"}",
-                        style = MaterialTheme.typography.bodySmall, color = tones.muted)
-                }
-            }
-            item {
-                SectionCard("When you talk", Modifier.padding(horizontal = 16.dp)) {
-                    Heatmap(d.heatmap)
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth()) {
-                        Kpi("Work hours", Fmt.duration(d.workTalkSec), "${d.workEvents} events", Modifier.weight(1f)) { vm.drill(FactFilter(period = period, workHoursOnly = true)) }
-                        Spacer(Modifier.width(10.dp))
-                        Kpi("After hours", Fmt.duration(d.afterHoursTalkSec), "${d.afterHoursEvents} events", Modifier.weight(1f), tones.indigo) { vm.drill(FactFilter(period = period, afterHoursOnly = true)) }
-                    }
-                }
-            }
-            item {
-                SectionCard("By category", Modifier.padding(horizontal = 16.dp), action = {
-                    FilterChip(byTime, { byTime = !byTime }, label = { Text(if (byTime) "Talk time" else "Events") })
+                SectionCard("Call activity", Modifier.padding(horizontal = 16.dp), action = {
+                    Row { FilterChip(byWeekday, { byWeekday = true }, label = { Text("Weekday") }); Spacer(Modifier.width(6.dp)); FilterChip(!byWeekday, { byWeekday = false }, label = { Text("Day") }) }
                 }) {
-                    BreakdownList(d.byCategoryTop.let { l -> if (byTime) l else l.sortedByDescending { it.events } }, byTime) { b -> vm.drill(FactFilter(period = period, categories = setOf(b.key))) }
-                    Text("Each call counts once, under the contact's primary category.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
+                    if (byWeekday) {
+                        val buckets = DayOfWeek.values().map { dow -> inPeriod.filter { Periods.zoned(it.startedAt, zone).dayOfWeek == dow } }
+                        StackedBars(buckets.map { l -> listOf(l.filter { it.direction == Direction.INCOMING }.sumOf { it.talkSec } / 3600f, l.filter { it.outcome == Outcome.OUTGOING }.sumOf { it.talkSec } / 3600f) },
+                            DayOfWeek.values().map { it.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }, listOf(tones.brand, tones.sage),
+                            "Talk hours by weekday in ${period.label}", legend = listOf("Incoming", "Outgoing"), unit = "h")
+                    } else {
+                        val days = d.daily.takeLast(if (wide) 45 else 21)
+                        StackedBars(days.map { (day, _) -> inPeriod.filter { it.startedAt in day until day + 86_400_000L }.let { l ->
+                            listOf(l.filter { it.direction == Direction.INCOMING }.sumOf { it.talkSec } / 3600f, l.filter { it.outcome == Outcome.OUTGOING }.sumOf { it.talkSec } / 3600f) } },
+                            emptyList(), listOf(tones.brand, tones.sage), "Talk hours per day, ${days.size} days", legend = listOf("Incoming", "Outgoing"), unit = "h") { i ->
+                            val day = days[i].first
+                            vm.drill(FactFilter(period = Period(day, day + 86_400_000L, Dates.day(day, zone))))
+                        }
+                        Text("Tap a bar to open that day's calls.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
+                    }
+                    Text("Peak hour ${d.peakHour?.let { "%02d:00".format(it) } ?: "–"} · busiest day ${d.peakDay?.getDisplayName(TextStyle.FULL, Locale.ENGLISH) ?: "–"}",
+                        style = MaterialTheme.typography.bodySmall, color = tones.muted, modifier = Modifier.padding(top = 6.dp))
                 }
             }
-            if (d.byOrganisation.any { it.key != "–" }) item {
-                SectionCard("Top organisations", Modifier.padding(horizontal = 16.dp)) {
-                    BreakdownList(d.byOrganisation.filter { it.key != "–" }, true, 6) { b -> b.key.toLongOrNull()?.let { vm.open(Screen.Organisation(it)) } }
+            item {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionRow(Icons.Outlined.EventNote, "Pending callbacks", openChains.size.takeIf { it > 0 }, tones.brand) { vm.open(Screen.FollowUps) }
+                    if (overdue > 0) ActionRow(Icons.Outlined.ErrorOutline, "Overdue follow-ups", overdue, tones.missed) { vm.open(Screen.FollowUps) }
+                    if (inactiveVip.isNotEmpty()) ActionRow(Icons.Outlined.StarOutline, "VIPs past their check-in", inactiveVip.size, tones.warn) { vm.selectTab(Tab.PEOPLE) }
+                    if (unclassified + pendingRecordings + review.size > 0) ActionRow(Icons.Outlined.FactCheck, "Smart Review", unclassified + pendingRecordings + review.size, tones.indigo) { vm.open(Screen.Review) }
+                }
+            }
+            item {
+                SectionCard(null, Modifier.padding(horizontal = 16.dp)) {
+                    val cb = missedInPeriod.count { it.status == CallbackStatus.RESOLVED_INFERRED || it.status == CallbackStatus.RESOLVED_MANUAL }
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Outlined.AutoAwesome, null, tint = tones.brand, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+                        Text("${d.events} call events in ${period.label.lowercase()}, ${Fmt.duration(d.talkSec)} across ${d.connectedCalls} connected calls. ${d.missed} missed" +
+                            (if (missedInPeriod.isNotEmpty()) "; $cb of ${missedInPeriod.size} missed-call chains have a callback." else ".") +
+                            " After hours: ${Fmt.duration(d.afterHoursTalkSec)}.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            item { SectionCard("Call activity by hour", Modifier.padding(horizontal = 16.dp)) { Heatmap(d.heatmap) } }
+            item {
+                SectionCard("Calls by category", Modifier.padding(horizontal = 16.dp), action = {
+                    FilterChip(byTime, { byTime = !byTime }, label = { Text(if (byTime) "Talk time" else "Calls") })
+                }) {
+                    BreakdownList(d.byCategoryTop.let { l -> if (byTime) l else l.sortedByDescending { it.events } }, byTime, iconFor = { categoryIcon(it) }) { b -> vm.drill(FactFilter(period = period, categories = setOf(b.key))) }
+                    Text("Each call counts once, under the contact's primary category.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
                 }
             }
             item {
                 SectionCard("Top contacts", Modifier.padding(horizontal = 16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(RankBy.DURATION, RankBy.ATTEMPTS, RankBy.CONNECTED, RankBy.MISSED).forEach { r ->
-                            FilterChip(rank == r, { rank = r }, label = { Text(r.label) })
-                        }
-                    }
+                    Segmented(listOf(RankBy.DURATION to "Talk time", RankBy.ATTEMPTS to "Calls", RankBy.MISSED to "Missed"), rank, Modifier.padding(bottom = 6.dp)) { rank = it }
                     top.forEach { s ->
                         Row(Modifier.fillMaxWidth().clickable { val pid = s.personId; if (pid != null) vm.openPerson(pid, false) else vm.openIdentity(s.identity, false) }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(s.name, 34.dp); Spacer(Modifier.width(10.dp))
+                            Avatar(s.name, 40.dp); Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(Taxonomy.label(s.category), style = MaterialTheme.typography.bodySmall, color = tones.muted)
+                                Text("${Taxonomy.label(s.category)} · ${s.events} calls", style = MaterialTheme.typography.bodySmall, color = tones.muted)
                             }
-                            Text(when (rank) { RankBy.DURATION -> Fmt.duration(s.talkSec); RankBy.CONNECTED -> "${s.connected}"; RankBy.MISSED -> "${s.missed}"; else -> "${s.events}" }, style = MaterialTheme.typography.labelLarge)
+                            Text(when (rank) { RankBy.DURATION -> Fmt.duration(s.talkSec); RankBy.MISSED -> "${s.missed} missed"; else -> "${s.events}" }, style = MaterialTheme.typography.labelLarge, color = tones.brand)
                         }
                     }
                     if (top.isEmpty()) Text("No calls in this period", color = tones.muted)
                 }
             }
+            if (d.byOrganisation.any { it.key != "–" }) item {
+                SectionCard("Top organisations", Modifier.padding(horizontal = 16.dp), action = { TextButton(onClick = { vm.open(Screen.Organisations) }) { Text("All") } }) {
+                    BreakdownList(d.byOrganisation.filter { it.key != "–" }, true, 5, iconFor = { Icons.Outlined.Business }) { b -> b.key.toLongOrNull()?.let { vm.open(Screen.Organisation(it)) } }
+                }
+            }
             if (d.bySim.size > 1) item {
                 SectionCard("By SIM / account", Modifier.padding(horizontal = 16.dp)) {
-                    BreakdownList(d.bySim, false) { b -> vm.drill(FactFilter(period = period, sim = b.label)) }
+                    BreakdownList(d.bySim, false, iconFor = { Icons.Outlined.SimCard }) { b -> vm.drill(FactFilter(period = period, sim = b.label)) }
                     Text("Name your SIMs in Settings; carrier names are not guessed.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
                 }
             }
             if (hints.isNotEmpty()) item {
                 SectionCard("Patterns worth a look", Modifier.padding(horizontal = 16.dp)) {
                     hints.forEach { h ->
-                        Column(Modifier.fillMaxWidth().clickable(enabled = h.factIds.isNotEmpty()) { if (h.factIds.size == 1) vm.open(Screen.CallDetail(h.factIds.first())) else vm.drill(FactFilter(period = period)) }.padding(vertical = 6.dp)) {
-                            Text(h.title, style = MaterialTheme.typography.titleSmall); Text(h.detail, style = MaterialTheme.typography.bodySmall, color = tones.muted)
+                        Row(Modifier.fillMaxWidth().clickable(enabled = h.factIds.isNotEmpty()) { if (h.factIds.size == 1) vm.open(Screen.CallDetail(h.factIds.first())) else vm.drill(FactFilter(period = period)) }.padding(vertical = 6.dp)) {
+                            Icon(Icons.Outlined.Insights, null, tint = tones.brand, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+                            Column { Text(h.title, style = MaterialTheme.typography.titleSmall); Text(h.detail, style = MaterialTheme.typography.bodySmall, color = tones.muted) }
                         }
                     }
                     Text("Frequency and duration describe activity, not how important or close anyone is.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
                 }
             }
             item {
-                Column(Modifier.padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(horizontal = 20.dp)) {
                     Text("Coverage: ${facts.minOfOrNull { it.startedAt }?.let { Dates.day(it, zone) } ?: "–"} to ${facts.maxOfOrNull { it.startedAt }?.let { Dates.day(it, zone) } ?: "–"}. " +
-                        "Only what Android still keeps (or you imported) can be shown; deleted history cannot be recovered. Active filter: ${period.label}.",
-                        style = MaterialTheme.typography.bodySmall, color = tones.muted)
-                    TextButton(onClick = { vm.open(Screen.DataSources) }) { Text("Sources and coverage") }
+                        "Only what Android still keeps (or you imported) can be shown.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
+                    TextButton(onClick = { vm.open(Screen.DataSources) }, contentPadding = PaddingValues(0.dp)) { Text("Sources and coverage") }
                 }
             }
         }
     }
     if (customPicker) CustomRangeDialog(vm) { customPicker = false }
-}
-
-@Composable
-private fun AttentionRow(label: String, n: Int, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    if (n == 0) return
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Pill("$n", color); Spacer(Modifier.width(10.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text("›", style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-@Composable
-private fun OutcomeLine(label: String, n: Int, note: String?, onClick: () -> Unit) {
-    val tones = LocalTones.current
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = tones.muted)
-        }
-        Text("$n", style = MaterialTheme.typography.titleSmall)
-    }
 }
 
 fun coverageLine(state: Map<String, String>, facts: List<CallFact>, zone: java.time.ZoneId): String {
@@ -233,7 +241,6 @@ fun CustomRangeDialog(vm: AppViewModel, onDismiss: () -> Unit) {
         DateRangePicker(state = state, modifier = Modifier.heightIn(max = 480.dp), title = null, headline = null, showModeToggle = true)
     }, confirmButton = {
         TextButton(enabled = state.selectedStartDateMillis != null, onClick = {
-            // Picker returns UTC midnight; store as local dates.
             vm.prefs.customStart = state.selectedStartDateMillis!!
             vm.prefs.customEnd = state.selectedEndDateMillis ?: state.selectedStartDateMillis!!
             vm.prefs.period = PeriodPreset.CUSTOM; onDismiss()

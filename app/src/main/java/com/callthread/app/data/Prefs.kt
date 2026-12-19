@@ -29,6 +29,7 @@ class Prefs(context: Context) {
     private fun putI(k: String, v: Int) { sp.edit().putInt(k, v).apply(); bump() }
     private fun putL(k: String, v: Long) { sp.edit().putLong(k, v).apply(); bump() }
 
+    var userName: String get() = str("user_name", ""); set(v) = put("user_name", v)
     var onboarded: Boolean get() = sp.getBoolean("onboarded", false); set(v) = putB("onboarded", v)
     var demoMode: Boolean get() = sp.getBoolean("demo", false); set(v) = putB("demo", v)
     var callLogEnabled: Boolean get() = sp.getBoolean("calllog_enabled", false); set(v) = putB("calllog_enabled", v)

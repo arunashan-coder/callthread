@@ -22,16 +22,30 @@ import com.callthread.app.R
 import com.callthread.core.Outcome
 
 /*
- * CallThread design language ("Thread"): calm ink-navy / paper neutrals, one teal accent for the
- * primary thread of activity and indigo for intelligence (Ask, suggestions). Outcome colours are fixed
- * and used identically in every icon, chart and pill. Light tones are darkened for ≥ 4.5:1 contrast.
+ * CallThread design language "Forest": warm paper background, deep forest green for the thread of
+ * activity, soft sage containers, and fixed outcome colours (incoming green, outgoing blue, missed coral)
+ * used identically in every icon, chart and pill. Light tones meet 4.5:1 contrast for small text.
  */
 @Immutable
 data class Tones(
-    val teal: Color, val indigo: Color, val muted: Color, val card: Color, val cardHigh: Color, val stroke: Color,
+    val brand: Color,        // forest green: primary actions, hero, selected states
+    val brandDeep: Color,    // hero gradient end, pressed
+    val brandSoft: Color,    // sage container: avatars, selected chips, tile icons
+    val onBrandSoft: Color,  // text/icons on brandSoft
+    val sage: Color,         // light chart series (outgoing/secondary bars)
+    val canvas: Color,       // page background
+    val card: Color,
+    val cardHigh: Color,     // section bands (date headers, tab tracks)
+    val stroke: Color,
+    val muted: Color,
     val incoming: Color, val outgoing: Color, val missed: Color, val rejected: Color, val blocked: Color, val voicemail: Color,
-    val warn: Color, val ok: Color, val dark: Boolean,
+    val warn: Color, val ok: Color, val danger: Color,
+    val dark: Boolean,
 ) {
+    // Older names kept so every screen shares one palette.
+    val teal: Color get() = brand
+    val indigo: Color get() = Color(0xFF3F7F6A).takeIf { !dark } ?: Color(0xFF8CCFB0)
+
     fun outcome(o: Outcome): Color = when (o) {
         Outcome.INCOMING, Outcome.ANSWERED_EXTERNALLY -> incoming
         Outcome.OUTGOING -> outgoing
@@ -41,37 +55,47 @@ data class Tones(
         Outcome.VOICEMAIL -> voicemail
         Outcome.OTHER -> muted
     }
-    val series: List<Color> get() = listOf(teal, indigo, incoming, rejected, voicemail, missed, blocked, ok)
+    val series: List<Color> get() = listOf(brand, sage, outgoing, rejected, voicemail, Color(0xFF6E9C8A), missed, blocked)
 }
 
-private val DarkTones = Tones(
-    teal = Color(0xFF2DD4BF), indigo = Color(0xFF8B93FA), muted = Color(0xFF9AA6BC), card = Color(0xFF131B2C), cardHigh = Color(0xFF1A2438),
-    stroke = Color(0xFF26324A), incoming = Color(0xFF60A5FA), outgoing = Color(0xFF2DD4BF), missed = Color(0xFFF87171), rejected = Color(0xFFFBBF24),
-    blocked = Color(0xFF94A3B8), voicemail = Color(0xFFC084FC), warn = Color(0xFFFBBF24), ok = Color(0xFF34D399), dark = true,
-)
 private val LightTones = Tones(
-    teal = Color(0xFF0B7F72), indigo = Color(0xFF4F46E5), muted = Color(0xFF56627A), card = Color(0xFFFFFFFF), cardHigh = Color(0xFFF1F3F8),
-    stroke = Color(0xFFE2E6EE), incoming = Color(0xFF1D5FD1), outgoing = Color(0xFF0B7F72), missed = Color(0xFFC0262D), rejected = Color(0xFF8A5A00),
-    blocked = Color(0xFF5B6475), voicemail = Color(0xFF7E3BC1), warn = Color(0xFF8A5A00), ok = Color(0xFF0A7A54), dark = false,
+    brand = Color(0xFF1E6B4C), brandDeep = Color(0xFF134A34), brandSoft = Color(0xFFDCEEE2), onBrandSoft = Color(0xFF14513A),
+    sage = Color(0xFFA9D3B5), canvas = Color(0xFFF7F4EC), card = Color(0xFFFFFEFA), cardHigh = Color(0xFFEAF1EA), stroke = Color(0xFFE6E4DA),
+    muted = Color(0xFF5E6B63),
+    incoming = Color(0xFF2E8A55), outgoing = Color(0xFF2563C9), missed = Color(0xFFC8432F), rejected = Color(0xFF9A6400),
+    blocked = Color(0xFF5B6475), voicemail = Color(0xFF7E3BC1),
+    warn = Color(0xFF9A6400), ok = Color(0xFF1E7A4C), danger = Color(0xFFC8432F), dark = false,
+)
+private val DarkTones = Tones(
+    brand = Color(0xFF6CC79A), brandDeep = Color(0xFF0E3B2A), brandSoft = Color(0xFF1D4434), onBrandSoft = Color(0xFFCDEBD9),
+    sage = Color(0xFF3F7A5E), canvas = Color(0xFF0D2219), card = Color(0xFF143126), cardHigh = Color(0xFF1A3B2E), stroke = Color(0xFF244A3A),
+    muted = Color(0xFF9DB7AA),
+    incoming = Color(0xFF6CC79A), outgoing = Color(0xFF7FB0FF), missed = Color(0xFFFF8A75), rejected = Color(0xFFF2C14E),
+    blocked = Color(0xFFA7B2C2), voicemail = Color(0xFFD2A8FF),
+    warn = Color(0xFFF2C14E), ok = Color(0xFF6CC79A), danger = Color(0xFFFF8A75), dark = true,
 )
 
-val LocalTones = staticCompositionLocalOf { DarkTones }
+val LocalTones = staticCompositionLocalOf { LightTones }
 
-private val DarkScheme = darkColorScheme(
-    primary = DarkTones.teal, onPrimary = Color(0xFF00201C), primaryContainer = Color(0xFF0E3B37), onPrimaryContainer = Color(0xFFB2F1E8),
-    secondary = DarkTones.indigo, onSecondary = Color(0xFF14164A), secondaryContainer = Color(0xFF262A5C), onSecondaryContainer = Color(0xFFE0E2FF),
-    background = Color(0xFF0C1220), onBackground = Color(0xFFEEF2F8), surface = Color(0xFF0C1220), onSurface = Color(0xFFEEF2F8),
-    surfaceVariant = DarkTones.cardHigh, onSurfaceVariant = Color(0xFFB7C1D3), surfaceContainerLowest = Color(0xFF080D18), surfaceContainerLow = Color(0xFF0F1626),
-    surfaceContainer = DarkTones.card, surfaceContainerHigh = DarkTones.cardHigh, surfaceContainerHighest = Color(0xFF222E46),
-    outline = Color(0xFF3A4864), outlineVariant = DarkTones.stroke, error = Color(0xFFFF7A85), onError = Color(0xFF3A0008),
-)
 private val LightScheme = lightColorScheme(
-    primary = LightTones.teal, onPrimary = Color.White, primaryContainer = Color(0xFFCDF3EC), onPrimaryContainer = Color(0xFF00332D),
-    secondary = LightTones.indigo, onSecondary = Color.White, secondaryContainer = Color(0xFFE4E3FF), onSecondaryContainer = Color(0xFF1B1660),
-    background = Color(0xFFF6F7FB), onBackground = Color(0xFF0F172A), surface = Color(0xFFF6F7FB), onSurface = Color(0xFF0F172A),
-    surfaceVariant = LightTones.cardHigh, onSurfaceVariant = Color(0xFF475467), surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFBFD),
-    surfaceContainer = Color.White, surfaceContainerHigh = LightTones.cardHigh, surfaceContainerHighest = Color(0xFFE6EAF2),
-    outline = Color(0xFFC9D0DC), outlineVariant = LightTones.stroke, error = Color(0xFFC0262D),
+    primary = LightTones.brand, onPrimary = Color.White, primaryContainer = LightTones.brandSoft, onPrimaryContainer = LightTones.onBrandSoft,
+    secondary = Color(0xFF3F7F6A), onSecondary = Color.White, secondaryContainer = Color(0xFFD5EBDD), onSecondaryContainer = Color(0xFF123F2E),
+    tertiary = LightTones.outgoing,
+    background = LightTones.canvas, onBackground = Color(0xFF14211B), surface = LightTones.canvas, onSurface = Color(0xFF14211B),
+    surfaceVariant = LightTones.cardHigh, onSurfaceVariant = Color(0xFF46544C),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFBF9F3), surfaceContainer = Color(0xFFF3F1E8),
+    surfaceContainerHigh = Color(0xFFEDEBE1), surfaceContainerHighest = Color(0xFFE6E4DA),
+    outline = Color(0xFFC9CDC3), outlineVariant = LightTones.stroke, error = LightTones.danger,
+)
+private val DarkScheme = darkColorScheme(
+    primary = DarkTones.brand, onPrimary = Color(0xFF00281A), primaryContainer = DarkTones.brandSoft, onPrimaryContainer = DarkTones.onBrandSoft,
+    secondary = Color(0xFF8CCFB0), onSecondary = Color(0xFF00281A), secondaryContainer = Color(0xFF214D3C), onSecondaryContainer = Color(0xFFD5EBDD),
+    tertiary = DarkTones.outgoing,
+    background = DarkTones.canvas, onBackground = Color(0xFFE9F2EC), surface = DarkTones.canvas, onSurface = Color(0xFFE9F2EC),
+    surfaceVariant = DarkTones.cardHigh, onSurfaceVariant = Color(0xFFB9CEC3),
+    surfaceContainerLowest = Color(0xFF09190F), surfaceContainerLow = Color(0xFF10291E), surfaceContainer = DarkTones.card,
+    surfaceContainerHigh = DarkTones.cardHigh, surfaceContainerHighest = Color(0xFF214636),
+    outline = Color(0xFF3C6553), outlineVariant = DarkTones.stroke, error = DarkTones.danger, onError = Color(0xFF3A0008),
 )
 
 val Jakarta = FontFamily(
@@ -86,12 +110,15 @@ private fun t(size: Int, weight: FontWeight, line: Int, spacing: Double = 0.0) =
     TextStyle(fontFamily = Jakarta, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp)
 
 private val AppTypography = Typography(
-    displaySmall = t(34, FontWeight.ExtraBold, 40, -0.5),
+    displayLarge = t(44, FontWeight.ExtraBold, 50, -1.0),
+    displayMedium = t(38, FontWeight.ExtraBold, 44, -0.8),
+    displaySmall = t(32, FontWeight.ExtraBold, 38, -0.5),
+    headlineLarge = t(30, FontWeight.Bold, 36, -0.4),
     headlineMedium = t(26, FontWeight.Bold, 32, -0.3),
     headlineSmall = t(22, FontWeight.Bold, 28, -0.2),
     titleLarge = t(19, FontWeight.Bold, 25),
     titleMedium = t(16, FontWeight.SemiBold, 22),
-    titleSmall = t(14, FontWeight.SemiBold, 20),
+    titleSmall = t(15, FontWeight.SemiBold, 20),
     bodyLarge = t(16, FontWeight.Normal, 23),
     bodyMedium = t(14, FontWeight.Normal, 20),
     bodySmall = t(12, FontWeight.Normal, 17),
@@ -107,7 +134,7 @@ fun CallThreadTheme(mode: String, content: @Composable () -> Unit) {
         MaterialTheme(
             colorScheme = if (dark) DarkScheme else LightScheme,
             typography = AppTypography,
-            shapes = Shapes(small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(22.dp)),
+            shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp)),
             content = content,
         )
     }

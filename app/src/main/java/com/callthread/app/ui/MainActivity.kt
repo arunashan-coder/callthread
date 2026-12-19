@@ -29,6 +29,7 @@ import com.callthread.app.security.AppLock
 import com.callthread.app.ui.screens.*
 import com.callthread.app.ui.theme.CallThreadTheme
 import com.callthread.app.ui.theme.LocalTones
+import androidx.compose.material.icons.outlined.*
 import com.callthread.app.work.CallLogWatcher
 
 class MainActivity : FragmentActivity() {
@@ -129,7 +130,9 @@ fun LockScreen(onUnlock: () -> Unit, onDisable: () -> Unit) {
     var askDisable by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { onUnlock() }
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("CallThread", style = MaterialTheme.typography.displaySmall, color = tones.teal)
+        com.callthread.app.ui.components.BrandMark(64.dp)
+        Spacer(Modifier.height(16.dp))
+        Text("CallThread", style = MaterialTheme.typography.displaySmall, color = tones.brand)
         Spacer(Modifier.height(8.dp))
         Text("Locked. Your call history stays private until you unlock.", textAlign = TextAlign.Center, color = tones.muted)
         Spacer(Modifier.height(24.dp))
@@ -154,12 +157,14 @@ fun AppShell(vm: AppViewModel) {
         val wide = maxWidth >= 700.dp
         Scaffold(
             snackbarHost = { SnackbarHost(snack) },
-            bottomBar = { if (!wide) NavigationBar { Tab.values().forEach { t -> NavigationBarItem(selected = vm.tab == t, onClick = { vm.selectTab(t) }, icon = { TabGlyph(t) }, label = { Text(t.label) }) } } },
+            bottomBar = { if (!wide) NavigationBar(containerColor = LocalTones.current.card, tonalElevation = 0.dp) { Tab.values().forEach { t -> NavigationBarItem(selected = vm.tab == t, onClick = { vm.selectTab(t) }, icon = { TabGlyph(t) }, label = { Text(t.label) },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = LocalTones.current.brand, selectedTextColor = LocalTones.current.brand, indicatorColor = LocalTones.current.brandSoft)) } } },
         ) { pad ->
             Row(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).windowInsetsPadding(WindowInsets.statusBars)) {
-                if (wide) NavigationRail(Modifier.fillMaxHeight()) {
+                if (wide) NavigationRail(Modifier.fillMaxHeight(), containerColor = LocalTones.current.card, header = { com.callthread.app.ui.components.BrandMark(36.dp) }) {
                     Spacer(Modifier.height(8.dp))
-                    Tab.values().forEach { t -> NavigationRailItem(selected = vm.tab == t, onClick = { vm.selectTab(t) }, icon = { TabGlyph(t) }, label = { Text(t.label) }) }
+                    Tab.values().forEach { t -> NavigationRailItem(selected = vm.tab == t, onClick = { vm.selectTab(t) }, icon = { TabGlyph(t) }, label = { Text(t.label) },
+                        colors = NavigationRailItemDefaults.colors(selectedIconColor = LocalTones.current.brand, selectedTextColor = LocalTones.current.brand, indicatorColor = LocalTones.current.brandSoft)) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (busy != null) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = busy ?: "" })
@@ -197,6 +202,12 @@ fun AppShell(vm: AppViewModel) {
 
 @Composable
 fun TabGlyph(t: Tab) {
-    val g = when (t) { Tab.HOME -> "⌂"; Tab.CALLS -> "☏"; Tab.PEOPLE -> "◎"; Tab.ASK -> "?"; Tab.MORE -> "⋯" }
-    Text(g, fontSize = 20.sp, modifier = Modifier.semantics { contentDescription = t.label })
+    val icon = when (t) {
+        Tab.HOME -> androidx.compose.material.icons.Icons.Outlined.Home
+        Tab.CALLS -> androidx.compose.material.icons.Icons.Outlined.Call
+        Tab.PEOPLE -> androidx.compose.material.icons.Icons.Outlined.Group
+        Tab.ASK -> androidx.compose.material.icons.Icons.Outlined.AutoAwesome
+        Tab.MORE -> androidx.compose.material.icons.Icons.Outlined.Menu
+    }
+    Icon(icon, contentDescription = null)
 }
