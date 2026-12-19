@@ -457,11 +457,14 @@ class Repository(private val app: Context, val db: AppDatabase, val prefs: Prefs
         app.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
     } catch (e: Exception) { null }
 
-    private fun sha256(uri: Uri): String? = try {
-        val md = MessageDigest.getInstance("SHA-256")
-        app.contentResolver.openInputStream(uri)?.use { ins -> val buf = ByteArray(64 * 1024); while (true) { val n = ins.read(buf); if (n < 0) break; md.update(buf, 0, n) } } ?: return null
-        md.digest().joinToString("") { "%02x".format(it) }
-    } catch (e: Exception) { null }
+    private fun sha256(uri: Uri): String? {
+        return try {
+            val md = MessageDigest.getInstance("SHA-256")
+            val ins = app.contentResolver.openInputStream(uri) ?: return null
+            ins.use { val buf = ByteArray(64 * 1024); while (true) { val n = it.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+            md.digest().joinToString("") { "%02x".format(it) }
+        } catch (e: Exception) { null }
+    }
 
     private fun audioDurationSec(uri: Uri): Long? = try {
         val r = MediaMetadataRetriever()
