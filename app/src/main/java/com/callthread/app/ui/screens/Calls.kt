@@ -97,7 +97,7 @@ fun CallsScreen(vm: AppViewModel, wide: Boolean) {
             })
             Text("${rows.size} events · ${Fmt.duration(rows.sumOf { it.talkSec })} talk time", style = MaterialTheme.typography.bodyMedium, color = tones.brand, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
             OutlinedTextField(vm.callsFilter.text ?: "", { vm.callsFilter = vm.callsFilter.copy(text = it.ifBlank { null }) },
-                placeholder = { Text("Search calls, contacts or notes") }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                placeholder = { Text("Search name, number, company") }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = { if (!vm.callsFilter.text.isNullOrEmpty()) IconButton(onClick = { vm.callsFilter = vm.callsFilter.copy(text = null) }) { Icon(Icons.Outlined.Close, "Clear search") } },
                 colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = tones.card, focusedContainerColor = tones.card, unfocusedBorderColor = tones.stroke),
