@@ -157,14 +157,14 @@ fun AppShell(vm: AppViewModel) {
         val wide = maxWidth >= 700.dp
         Scaffold(
             snackbarHost = { SnackbarHost(snack) },
-            bottomBar = { if (!wide) NavigationBar(containerColor = LocalTones.current.card, tonalElevation = 0.dp) { Tab.values().forEach { t -> NavigationBarItem(selected = vm.tab == t, onClick = { vm.selectTab(t) }, icon = { TabGlyph(t) }, label = { Text(t.label) },
-                colors = NavigationBarItemDefaults.colors(selectedIconColor = LocalTones.current.brand, selectedTextColor = LocalTones.current.brand, indicatorColor = LocalTones.current.brandSoft)) } } },
+            bottomBar = { if (!wide) NavigationBar(containerColor = LocalTones.current.card, tonalElevation = 0.dp) { Tab.values().forEach { t -> NavigationBarItem(selected = vm.tab == t, onClick = { vm.selectTab(t) }, icon = { TabGlyph(t) }, label = { Text(t.label, textAlign = TextAlign.Center, maxLines = 2) },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = LocalTones.current.brand, selectedTextColor = LocalTones.current.brand, unselectedIconColor = LocalTones.current.muted, unselectedTextColor = LocalTones.current.muted, indicatorColor = LocalTones.current.brandSoft)) } } },
         ) { pad ->
             Row(Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).windowInsetsPadding(WindowInsets.statusBars)) {
                 if (wide) NavigationRail(Modifier.fillMaxHeight(), containerColor = LocalTones.current.card, header = { com.callthread.app.ui.components.BrandMark(36.dp) }) {
                     Spacer(Modifier.height(8.dp))
-                    Tab.values().forEach { t -> NavigationRailItem(selected = vm.tab == t, onClick = { vm.selectTab(t) }, icon = { TabGlyph(t) }, label = { Text(t.label) },
-                        colors = NavigationRailItemDefaults.colors(selectedIconColor = LocalTones.current.brand, selectedTextColor = LocalTones.current.brand, indicatorColor = LocalTones.current.brandSoft)) }
+                    Tab.values().forEach { t -> NavigationRailItem(selected = vm.tab == t, onClick = { vm.selectTab(t) }, icon = { TabGlyph(t) }, label = { Text(t.label, textAlign = TextAlign.Center, maxLines = 2) },
+                        colors = NavigationRailItemDefaults.colors(selectedIconColor = LocalTones.current.brand, selectedTextColor = LocalTones.current.brand, unselectedIconColor = LocalTones.current.muted, unselectedTextColor = LocalTones.current.muted, indicatorColor = LocalTones.current.brandSoft)) }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (busy != null) LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = busy ?: "" })
