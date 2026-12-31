@@ -26,9 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -47,7 +45,7 @@ import com.callthread.core.Fmt
 import com.callthread.core.Outcome
 import com.callthread.core.PeriodPreset
 
-private val CardShape = RoundedCornerShape(20.dp)
+private val CardShape = RoundedCornerShape(16.dp)
 
 /** App mark: forest-green rounded tile with a phone. */
 @Composable
@@ -84,23 +82,13 @@ fun SectionCard(title: String?, modifier: Modifier = Modifier, action: (@Composa
     }
 }
 
-/** Large forest-green hero with a soft hill curve, as on Home. */
+/** Keep the white conversation total legible in both themes. */
 @Composable
 fun HeroCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val tones = LocalTones.current
-    val base = if (tones.dark) Color(0xFF1E6B4C) else tones.brand
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(base, tones.brandDeep)))
-        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
-        Canvas(Modifier.matchParentSize()) {
-            val p = Path().apply {
-                moveTo(size.width * 0.35f, size.height * 0.62f)
-                cubicTo(size.width * 0.6f, size.height * 0.45f, size.width * 0.8f, size.height * 0.35f, size.width, size.height * 0.4f)
-                lineTo(size.width, size.height); lineTo(size.width * 0.35f, size.height); close()
-            }
-            drawPath(p, Color.White.copy(alpha = 0.06f))
-        }
-        Column(Modifier.padding(20.dp), content = content)
-    }
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(tones.brandDeep)
+        .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .padding(16.dp), content = content)
 }
 
 @Composable
@@ -111,25 +99,23 @@ fun HeroStat(value: String, label: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Tile with a tinted icon bubble, label and value, as in the mockups. */
+/** Keep the number on its own line for narrow tiles. */
 @Composable
 fun StatTile(icon: ImageVector, label: String, value: String, tint: Color, modifier: Modifier = Modifier, sub: String? = null, onClick: (() -> Unit)? = null) {
     val tones = LocalTones.current
-    Row(
-        modifier.clip(RoundedCornerShape(18.dp)).background(tones.card).border(1.dp, tones.stroke, RoundedCornerShape(18.dp))
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(tones.card).border(1.dp, tones.stroke, RoundedCornerShape(16.dp))
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Show calls", onClick = onClick) else Modifier)
-            .padding(12.dp).semantics(mergeDescendants = true) { },
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(16.dp).semantics(mergeDescendants = true) { },
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium)
         }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = tones.muted, maxLines = 2)
-        }
+        Spacer(Modifier.height(8.dp))
+        Text(value, style = MaterialTheme.typography.headlineMedium)
+        if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = tones.muted)
     }
 }
 
@@ -137,7 +123,7 @@ fun StatTile(icon: ImageVector, label: String, value: String, tint: Color, modif
 @Composable
 fun MiniTile(icon: ImageVector, value: String, label: String, tint: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val tones = LocalTones.current
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(tones.card).border(1.dp, tones.stroke, RoundedCornerShape(18.dp))
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(tones.card).border(1.dp, tones.stroke, RoundedCornerShape(16.dp))
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(12.dp)) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
         Spacer(Modifier.height(6.dp))
@@ -151,7 +137,7 @@ fun MiniTile(icon: ImageVector, value: String, label: String, tint: Color, modif
 fun Kpi(label: String, value: String, sub: String? = null, modifier: Modifier = Modifier, accent: Color? = null, onClick: (() -> Unit)? = null) {
     val tones = LocalTones.current
     Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(tones.card).border(1.dp, tones.stroke, RoundedCornerShape(18.dp))
+        modifier.clip(RoundedCornerShape(16.dp)).background(tones.card).border(1.dp, tones.stroke, RoundedCornerShape(16.dp))
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Show calls", onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) { },
     ) {
@@ -283,9 +269,9 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, modifier: Modifie
     LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
         items(options) { (v, l) ->
             val on = v == selected
-            Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) tones.brand else tones.card).border(1.dp, if (on) tones.brand else tones.stroke, RoundedCornerShape(14.dp))
-                .clickable { onSelect(v) }.padding(horizontal = 18.dp, vertical = 9.dp).semantics { contentDescription = l + if (on) ", selected" else "" }) {
-                Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface)
+            Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp)).background(if (on) tones.brand else tones.card).border(1.dp, if (on) tones.brand else tones.stroke, RoundedCornerShape(16.dp))
+                .clickable { onSelect(v) }.padding(horizontal = 16.dp, vertical = 14.dp).semantics { contentDescription = l + if (on) ", selected" else "" }) {
+                Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -298,9 +284,9 @@ fun TabStrip(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(tones.cardHigh).padding(4.dp)) {
         tabs.forEachIndexed { i, t ->
             val on = i == selected
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) tones.brand else Color.Transparent).clickable { onSelect(i) }.padding(vertical = 10.dp),
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(if (on) tones.brand else Color.Transparent).clickable { onSelect(i) }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center) {
-                Text(t, style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text(t, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, maxLines = 1)
             }
         }
     }
@@ -309,9 +295,9 @@ fun TabStrip(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 /** Filled primary or soft outlined action ("Call" · "Note" · "Follow-up"). */
 @Composable
 fun SoftAction(icon: ImageVector, label: String, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
-    if (primary) Button(onClick = onClick, modifier = modifier.height(48.dp), shape = RoundedCornerShape(16.dp)) {
+    if (primary) Button(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp)) {
         Icon(icon, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(label, maxLines = 1)
-    } else OutlinedButton(onClick = onClick, modifier = modifier.height(48.dp), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
+    } else OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 10.dp)) {
         Icon(icon, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(label, maxLines = 1, color = MaterialTheme.colorScheme.onSurface)
     }
 }

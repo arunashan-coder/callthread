@@ -70,16 +70,16 @@ fun HomeScreen(vm: AppViewModel, wide: Boolean) {
     val greeting = when { hour < 12 -> "Good morning"; hour < 17 -> "Good afternoon"; else -> "Good evening" } +
         vm.prefs.userName.trim().takeIf { it.isNotEmpty() }?.let { ", $it" }.orEmpty()
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             BrandBar {
                 IconButton(onClick = { vm.selectTab(Tab.CALLS) }) { Icon(Icons.Outlined.Search, "Search calls") }
                 OverflowMenu(listOf("Sync now" to { vm.syncNow() }, "Data sources" to { vm.open(Screen.DataSources) }, "Settings" to { vm.open(Screen.Settings) }))
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(greeting, style = MaterialTheme.typography.headlineMedium)
-                    Text(coverageLine(state, facts, zone), style = MaterialTheme.typography.bodySmall, color = tones.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(greeting, style = MaterialTheme.typography.titleLarge)
+                    Text(coverageLine(state, facts, zone), style = MaterialTheme.typography.bodySmall, color = tones.muted)
                 }
                 PeriodDropdown(vm.prefs.period, period.label) { p -> if (p == PeriodPreset.CUSTOM) customPicker = true else vm.prefs.period = p }
             }
@@ -90,18 +90,21 @@ fun HomeScreen(vm: AppViewModel, wide: Boolean) {
             EmptyState("No calls yet", if (vm.prefs.callLogEnabled) "Use Sync in the menu. If this stays empty, open Diagnostics to see what Android allows CallThread to read."
                 else "Turn on call-history access, import an exported history file, or explore the demo data.", "Data sources") { vm.open(Screen.DataSources) }
         }
-        else if (d != null) {
+        else if (d == null) item {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+        }
+        else {
             item {
                 HeroCard(Modifier.padding(horizontal = 16.dp), onClick = { vm.drill(FactFilter(period = period, connectedOnly = true)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Conversation time", style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.weight(1f))
+                        Text("Conversation time", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.weight(1f))
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.Call, null, tint = Color.White)
                         }
                     }
                     Text(Fmt.duration(d.talkSec), style = MaterialTheme.typography.displayLarge, color = Color.White)
                     d.talkChangePct?.let { Text("%+.0f%% vs the previous equal period".format(it), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f)) }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     HorizontalDivider(color = Color.White.copy(alpha = 0.25f))
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -109,12 +112,25 @@ fun HomeScreen(vm: AppViewModel, wide: Boolean) {
                         Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.25f)))
                         HeroStat("$contactsCount", "contacts", Modifier.weight(1f))
                         Box(Modifier.width(1.dp).height(34.dp).background(Color.White.copy(alpha = 0.25f)))
-                        HeroStat(Fmt.duration(d.avgConnectedSec).substringBefore(' '), "avg.", Modifier.weight(1f))
+                        HeroStat(Fmt.duration(d.avgConnectedSec), "average", Modifier.weight(1f))
                     }
                 }
             }
             item {
-                val cols = if (wide) 4 else 2
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionRow(Icons.Outlined.EventNote, "Pending callbacks", openChains.size.takeIf { it > 0 }, tones.brand) { vm.open(Screen.FollowUps) }
+                    if (overdue > 0) ActionRow(Icons.Outlined.ErrorOutline, "Overdue follow-ups", overdue, tones.missed) { vm.open(Screen.FollowUps) }
+                    if (inactiveVip.isNotEmpty()) ActionRow(Icons.Outlined.StarOutline, "VIPs past their check-in", inactiveVip.size, tones.warn) { vm.selectTab(Tab.PEOPLE) }
+                    if (unclassified + pendingRecordings + review.size > 0) ActionRow(Icons.Outlined.FactCheck, "Smart Review", unclassified + pendingRecordings + review.size, tones.indigo) { vm.open(Screen.Review) }
+                }
+            }
+            item {
+                val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val cols = when {
+                    scale > 1.45f -> 1
+                    wide && scale <= 1.1f -> 4
+                    else -> 2
+                }
                 val recorded = inPeriod.count { it.hasRecording }
                 val tiles: List<@Composable (Modifier) -> Unit> = listOf(
                     { m -> StatTile(Icons.AutoMirrored.Outlined.CallReceived, "Incoming", "${d.incomingAttempts}", tones.incoming, m, "${d.answeredIncoming} answered") { vm.drill(FactFilter(period = period, direction = Direction.INCOMING)) } },
@@ -122,8 +138,25 @@ fun HomeScreen(vm: AppViewModel, wide: Boolean) {
                     { m -> StatTile(Icons.Outlined.PhoneMissed, "Missed", "${d.missed}", tones.missed, m, "${Fmt.pct(d.missedRate)} of incoming") { vm.drill(FactFilter(period = period, outcomes = setOf(Outcome.MISSED))) } },
                     { m -> StatTile(Icons.Outlined.Mic, "Recordings", "$recorded", tones.brand, m, "calls with audio") { if (recorded > 0) vm.drill(FactFilter(period = period, hasRecording = true)) else vm.open(Screen.Recordings) } },
                 )
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    tiles.chunked(cols).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { it(Modifier.weight(1f)) } } }
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tiles.chunked(cols).forEach { row -> Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) { row.forEach { it(Modifier.weight(1f).fillMaxHeight()) } } }
+                }
+            }
+            item {
+                SectionCard("Top contacts", Modifier.padding(horizontal = 16.dp)) {
+                    Segmented(listOf(RankBy.DURATION to "Talk time", RankBy.ATTEMPTS to "Calls", RankBy.MISSED to "Missed"), rank, Modifier.padding(bottom = 6.dp)) { rank = it }
+                    top.forEach { s ->
+                        Row(Modifier.fillMaxWidth().clickable { val pid = s.personId; if (pid != null) vm.openPerson(pid, false) else vm.openIdentity(s.identity, false) }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(s.name, 40.dp); Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${Taxonomy.label(s.category)} · ${s.events} calls", style = MaterialTheme.typography.bodySmall, color = tones.muted)
+                            }
+                            Text(when (rank) { RankBy.DURATION -> Fmt.duration(s.talkSec); RankBy.MISSED -> "${s.missed} missed"; else -> "${s.events}" }, style = MaterialTheme.typography.labelLarge, color = tones.brand)
+                        }
+                    }
+                    if (top.isEmpty()) Text("No calls in this period", color = tones.muted)
                 }
             }
             item {
@@ -146,15 +179,7 @@ fun HomeScreen(vm: AppViewModel, wide: Boolean) {
                         Text("Tap a bar to open that day's calls.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
                     }
                     Text("Peak hour ${d.peakHour?.let { "%02d:00".format(it) } ?: "–"} · busiest day ${d.peakDay?.getDisplayName(TextStyle.FULL, Locale.ENGLISH) ?: "–"}",
-                        style = MaterialTheme.typography.bodySmall, color = tones.muted, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-            item {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionRow(Icons.Outlined.EventNote, "Pending callbacks", openChains.size.takeIf { it > 0 }, tones.brand) { vm.open(Screen.FollowUps) }
-                    if (overdue > 0) ActionRow(Icons.Outlined.ErrorOutline, "Overdue follow-ups", overdue, tones.missed) { vm.open(Screen.FollowUps) }
-                    if (inactiveVip.isNotEmpty()) ActionRow(Icons.Outlined.StarOutline, "VIPs past their check-in", inactiveVip.size, tones.warn) { vm.selectTab(Tab.PEOPLE) }
-                    if (unclassified + pendingRecordings + review.size > 0) ActionRow(Icons.Outlined.FactCheck, "Smart Review", unclassified + pendingRecordings + review.size, tones.indigo) { vm.open(Screen.Review) }
+                        style = MaterialTheme.typography.bodySmall, color = tones.muted, modifier = Modifier.padding(top = 8.dp))
                 }
             }
             item {
@@ -175,23 +200,6 @@ fun HomeScreen(vm: AppViewModel, wide: Boolean) {
                 }) {
                     BreakdownList(d.byCategoryTop.let { l -> if (byTime) l else l.sortedByDescending { it.events } }, byTime, iconFor = { categoryIcon(it) }) { b -> vm.drill(FactFilter(period = period, categories = setOf(b.key))) }
                     Text("Each call counts once, under the contact's primary category.", style = MaterialTheme.typography.bodySmall, color = tones.muted)
-                }
-            }
-            item {
-                SectionCard("Top contacts", Modifier.padding(horizontal = 16.dp)) {
-                    Segmented(listOf(RankBy.DURATION to "Talk time", RankBy.ATTEMPTS to "Calls", RankBy.MISSED to "Missed"), rank, Modifier.padding(bottom = 6.dp)) { rank = it }
-                    top.forEach { s ->
-                        Row(Modifier.fillMaxWidth().clickable { val pid = s.personId; if (pid != null) vm.openPerson(pid, false) else vm.openIdentity(s.identity, false) }.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Avatar(s.name, 40.dp); Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(s.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${Taxonomy.label(s.category)} · ${s.events} calls", style = MaterialTheme.typography.bodySmall, color = tones.muted)
-                            }
-                            Text(when (rank) { RankBy.DURATION -> Fmt.duration(s.talkSec); RankBy.MISSED -> "${s.missed} missed"; else -> "${s.events}" }, style = MaterialTheme.typography.labelLarge, color = tones.brand)
-                        }
-                    }
-                    if (top.isEmpty()) Text("No calls in this period", color = tones.muted)
                 }
             }
             if (d.byOrganisation.any { it.key != "–" }) item {

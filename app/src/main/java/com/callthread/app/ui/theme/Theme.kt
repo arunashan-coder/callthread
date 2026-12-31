@@ -44,7 +44,7 @@ data class Tones(
 ) {
     // Older names kept so every screen shares one palette.
     val teal: Color get() = brand
-    val indigo: Color get() = Color(0xFF3F7F6A).takeIf { !dark } ?: Color(0xFF8CCFB0)
+    val indigo: Color get() = Color(0xFF28624E).takeIf { !dark } ?: Color(0xFF8CCFB0)
 
     fun outcome(o: Outcome): Color = when (o) {
         Outcome.INCOMING, Outcome.ANSWERED_EXTERNALLY -> incoming
@@ -59,12 +59,12 @@ data class Tones(
 }
 
 private val LightTones = Tones(
-    brand = Color(0xFF1E6B4C), brandDeep = Color(0xFF134A34), brandSoft = Color(0xFFDCEEE2), onBrandSoft = Color(0xFF14513A),
-    sage = Color(0xFFA9D3B5), canvas = Color(0xFFF7F4EC), card = Color(0xFFFFFEFA), cardHigh = Color(0xFFEAF1EA), stroke = Color(0xFFE6E4DA),
-    muted = Color(0xFF5E6B63),
-    incoming = Color(0xFF2E8A55), outgoing = Color(0xFF2563C9), missed = Color(0xFFC8432F), rejected = Color(0xFF9A6400),
+    brand = Color(0xFF125B46), brandDeep = Color(0xFF134A34), brandSoft = Color(0xFFDCEEE2), onBrandSoft = Color(0xFF14513A),
+    sage = Color(0xFFA9D3B5), canvas = Color(0xFFF5F7F4), card = Color(0xFFFFFFFF), cardHigh = Color(0xFFEAF1EA), stroke = Color(0xFFDCE5DF),
+    muted = Color(0xFF4E6158),
+    incoming = Color(0xFF176B45), outgoing = Color(0xFF2563C9), missed = Color(0xFFB43224), rejected = Color(0xFF835000),
     blocked = Color(0xFF5B6475), voicemail = Color(0xFF7E3BC1),
-    warn = Color(0xFF9A6400), ok = Color(0xFF1E7A4C), danger = Color(0xFFC8432F), dark = false,
+    warn = Color(0xFF835000), ok = Color(0xFF176B45), danger = Color(0xFFB43224), dark = false,
 )
 private val DarkTones = Tones(
     brand = Color(0xFF6CC79A), brandDeep = Color(0xFF0E3B2A), brandSoft = Color(0xFF1D4434), onBrandSoft = Color(0xFFCDEBD9),
@@ -79,12 +79,12 @@ val LocalTones = staticCompositionLocalOf { LightTones }
 
 private val LightScheme = lightColorScheme(
     primary = LightTones.brand, onPrimary = Color.White, primaryContainer = LightTones.brandSoft, onPrimaryContainer = LightTones.onBrandSoft,
-    secondary = Color(0xFF3F7F6A), onSecondary = Color.White, secondaryContainer = Color(0xFFD5EBDD), onSecondaryContainer = Color(0xFF123F2E),
+    secondary = Color(0xFF28624E), onSecondary = Color.White, secondaryContainer = Color(0xFFD5EBDD), onSecondaryContainer = Color(0xFF123F2E),
     tertiary = LightTones.outgoing,
     background = LightTones.canvas, onBackground = Color(0xFF14211B), surface = LightTones.canvas, onSurface = Color(0xFF14211B),
     surfaceVariant = LightTones.cardHigh, onSurfaceVariant = Color(0xFF46544C),
     surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFBF9F3), surfaceContainer = Color(0xFFF3F1E8),
-    surfaceContainerHigh = Color(0xFFEDEBE1), surfaceContainerHighest = Color(0xFFE6E4DA),
+    surfaceContainerHigh = Color(0xFFEDEBE1), surfaceContainerHighest = Color(0xFFDCE5DF),
     outline = Color(0xFFC9CDC3), outlineVariant = LightTones.stroke, error = LightTones.danger,
 )
 private val DarkScheme = darkColorScheme(
@@ -110,21 +110,22 @@ private fun t(size: Int, weight: FontWeight, line: Int, spacing: Double = 0.0) =
     TextStyle(fontFamily = Jakarta, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp)
 
 private val AppTypography = Typography(
-    displayLarge = t(44, FontWeight.ExtraBold, 50, -1.0),
-    displayMedium = t(38, FontWeight.ExtraBold, 44, -0.8),
-    displaySmall = t(32, FontWeight.ExtraBold, 38, -0.5),
-    headlineLarge = t(30, FontWeight.Bold, 36, -0.4),
-    headlineMedium = t(26, FontWeight.Bold, 32, -0.3),
-    headlineSmall = t(22, FontWeight.Bold, 28, -0.2),
-    titleLarge = t(19, FontWeight.Bold, 25),
-    titleMedium = t(16, FontWeight.SemiBold, 22),
-    titleSmall = t(15, FontWeight.SemiBold, 20),
-    bodyLarge = t(16, FontWeight.Normal, 23),
+    // Four roles with separate sizes for totals, section titles, reading and captions.
+    displayLarge = t(36, FontWeight.Bold, 44, -0.8),
+    displayMedium = t(32, FontWeight.Bold, 40, -0.6),
+    displaySmall = t(32, FontWeight.Bold, 40, -0.6),
+    headlineLarge = t(24, FontWeight.Bold, 32, -0.3),
+    headlineMedium = t(24, FontWeight.Bold, 32, -0.3),
+    headlineSmall = t(20, FontWeight.Bold, 26),
+    titleLarge = t(20, FontWeight.Bold, 26),
+    titleMedium = t(16, FontWeight.Bold, 22),
+    titleSmall = t(14, FontWeight.Bold, 20),
+    bodyLarge = t(16, FontWeight.Normal, 24),
     bodyMedium = t(14, FontWeight.Normal, 20),
-    bodySmall = t(12, FontWeight.Normal, 17),
-    labelLarge = t(14, FontWeight.SemiBold, 20),
-    labelMedium = t(12, FontWeight.Medium, 16),
-    labelSmall = t(11, FontWeight.Medium, 15, 0.2),
+    bodySmall = t(13, FontWeight.Normal, 18),
+    labelLarge = t(14, FontWeight.Bold, 20),
+    labelMedium = t(12, FontWeight.Bold, 16),
+    labelSmall = t(12, FontWeight.Normal, 16),
 )
 
 @Composable
@@ -134,7 +135,7 @@ fun CallThreadTheme(mode: String, content: @Composable () -> Unit) {
         MaterialTheme(
             colorScheme = if (dark) DarkScheme else LightScheme,
             typography = AppTypography,
-            shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp), large = RoundedCornerShape(24.dp)),
+            shapes = Shapes(small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(24.dp)),
             content = content,
         )
     }
